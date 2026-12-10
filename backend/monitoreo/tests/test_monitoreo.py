@@ -147,3 +147,13 @@ class MonitoreoTests(BaseAPITest):
         self.assertEqual(r.status_code, 201)
         self.assertIsNone(r.data["lectura"]["humedad"])
         self.assertTrue(r.data["lectura"]["simulada"])
+
+    def test_e01_humedad_fuera_de_rango_se_rechaza(self):
+        # E-01 (CP-04 d): la humedad relativa debe estar entre 0 y 100 %.
+        for humedad in (120, -5):
+            r = self.client.post("/api/monitoreo/lecturas/", {
+                "sensor": self.sensor.id, "temperatura": -20, "humedad": humedad,
+                "fecha_hora": self.t0.isoformat()}, format="json")
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("humedad", r.data["errores"])
+        self.assertFalse(self.sensor.lecturas.exists())

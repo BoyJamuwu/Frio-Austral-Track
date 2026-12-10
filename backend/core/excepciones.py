@@ -65,3 +65,15 @@ def manejador_excepciones(exc, context):
         cuerpo = {"mensaje": _primer_mensaje(datos), "errores": datos}
     respuesta.data = cuerpo
     return respuesta
+
+
+def error_404(request, exception=None):
+    """Ruta inexistente: respuesta JSON genérica, sin listar las rutas de la API (E-02)."""
+    from django.http import JsonResponse
+    return JsonResponse({"mensaje": "Recurso no encontrado."}, status=404)
+
+
+def error_500(request):
+    """Error interno: se registra en el log del servidor y al cliente sólo se le informa el error (E-02)."""
+    from django.http import JsonResponse
+    return JsonResponse({"mensaje": "Ocurrió un error interno. Intente nuevamente más tarde."}, status=500)

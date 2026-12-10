@@ -9,10 +9,11 @@
  *   el navegador muestra una advertencia.
  */
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "../../auth/AuthContext";
 import { Campo, Encabezado, Insignia, Tarjeta, Vacio, useAvisos } from "../../componentes/ui";
 import { aInputFechaHora, desdeInputFechaHora, fechaHora, grados, numero } from "../../utils/formato";
 import { useOpciones } from "../../utils/hooks";
-import { agregarPendiente, alCambiarPendientes, enviarLectura, leerPendientes, sincronizarPendientes } from "../../utils/colaOffline";
+import { agregarPendiente, alCambiarPendientes, enviarLectura, leerRechazadas, pendientesDe, sincronizarPendientes } from "../../utils/colaOffline";
 import { bluetoothDisponible, conectarSensor } from "../../utils/sensorBle";
 
 const ESTADOS_ENVIO = {
@@ -23,12 +24,14 @@ const ESTADOS_ENVIO = {
 
 export default function SensorCamion() {
   const avisar = useAvisos();
+  const { usuario } = useAuth();
   const sensores = useOpciones("/monitoreo/sensores/", (s) => `${s.codigo} · ${s.camion_patente || "sin vehículo"}`, { estado: "ACTIVO" });
   const [sensor, setSensor] = useState("");
   const [conexion, setConexion] = useState(null);
   const [estadoBle, setEstadoBle] = useState("DESCONECTADO");
   const [enLinea, setEnLinea] = useState(navigator.onLine);
-  const [pendientes, setPendientes] = useState(leerPendientes);
+  const [pendientes, setPendientes] = useState(() => pendientesDe(usuario.id));
+  const [rechazadas, setRechazadas] = useState(leerRechazadas);
   const [ultima, setUltima] = useState(null);
   const [prueba, setPrueba] = useState({ temperatura: "-20", humedad: "60", fecha_hora: aInputFechaHora() });
   const sensorRef = useRef(sensor);
@@ -44,8 +47,10 @@ export default function SensorCamion() {
     const offline = () => setEnLinea(false);
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
-    const quitar = alCambiarPendientes((lista) => {
+    const quitar = alCambiarPendientes((todas) => {
+      const lista = todas.filter((l) => l.usuario === usuario.id);
       setPendientes(lista);
+      setRechazadas(leerRechazadas());
       // Si la última lectura estaba pendiente y ya no está en la cola, se sincronizó.
       setUltima((u) => (u && u.envio === "PENDIENTE" && !lista.some((l) => l.fecha_hora === u.fecha_hora && l.sensor === u.sensor)
         ? { ...u, envio: "ENVIADA" } : u));
@@ -55,7 +60,7 @@ export default function SensorCamion() {
       window.removeEventListener("offline", offline);
       quitar();
     };
-  }, []);
+  }, [usuario.id]);
 
   // Advertencia al cerrar o recargar sin internet con el sensor conectado.
   useEffect(() => {
@@ -77,7 +82,7 @@ export default function SensorCamion() {
   async function procesar(lectura) {
     const datos = { desde_sensor: true, ...lectura, sensor: Number(sensorRef.current) };
     if (!navigator.onLine) {
-      agregarPendiente(datos);
+      agregarPendiente(datos, usuario.id);
       setUltima({ ...datos, envio: "PENDIENTE" });
       return;
     }
@@ -88,7 +93,7 @@ export default function SensorCamion() {
     } catch (e) {
       if (e.estado === 0) {
         // La API no responde (por ejemplo, se cortó la señal justo al enviar).
-        agregarPendiente(datos);
+        agregarPendiente(datos, usuario.id);
         setUltima({ ...datos, envio: "PENDIENTE" });
       } else {
         setUltima({ ...datos, envio: "RECHAZADA", mensaje: e.message });
@@ -128,7 +133,7 @@ export default function SensorCamion() {
   }
 
   async function sincronizarAhora() {
-    const r = await sincronizarPendientes();
+    const r = await sincronizarPendientes(usuario.id);
     let texto = `Se sincronizaron ${r.enviadas} lectura(s).`;
     if (r.alertas) texto += ` Se generaron ${r.alertas} alerta(s) crítica(s).`;
     if (r.rechazadas.length) texto += ` ${r.rechazadas.length} lectura(s) fueron rechazadas por la API.`;
@@ -212,6 +217,21 @@ export default function SensorCamion() {
           </table>
         )}
       </div>
+
+      {rechazadas.length > 0 && (
+        <div className="tarjeta">
+          <h3>Lecturas rechazadas por la API</h3>
+          <p className="nota">Estas lecturas no se registraron. Informe al encargado de operaciones para revisarlas.</p>
+          <table className="tabla tabla-compacta">
+            <thead><tr><th>Fecha y hora</th><th>Temperatura</th><th>Motivo</th></tr></thead>
+            <tbody>
+              {rechazadas.map((l) => (
+                <tr key={l.id}><td>{fechaHora(l.fecha_hora)}</td><td>{grados(l.temperatura)}</td><td>{l.mensaje}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="tarjeta">
         <h3>Registro de prueba (sin sensor)</h3>

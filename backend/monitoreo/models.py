@@ -1,5 +1,6 @@
 """Anexo B — Monitoreo térmico y gestión de alertas."""
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import Camion
@@ -40,7 +41,8 @@ class LecturaTermica(models.Model):
     temperatura = models.DecimalField(max_digits=5, decimal_places=2)
     # Humedad relativa (%) enviada por el sensor ESP32. Es un antecedente complementario:
     # las alertas y el cumplimiento se calculan sólo con la temperatura.
-    humedad = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    humedad = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                  validators=[MinValueValidator(0), MaxValueValidator(100)])
     fecha_hora = models.DateTimeField()
     condicion = models.CharField(max_length=12, choices=Condicion.CHOICES, db_index=True)
     simulada = models.BooleanField(default=True)  # False = recibida desde el sensor ESP32 por Bluetooth

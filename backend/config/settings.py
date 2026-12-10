@@ -71,6 +71,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.CabecerasSeguridad",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -200,6 +201,10 @@ SESSION_COOKIE_HTTPONLY = True
 if not DEBUG:
     SESSION_COOKIE_SECURE = env_bool("COOKIES_SEGURAS", False)
     CSRF_COOKIE_SECURE = env_bool("COOKIES_SEGURAS", False)
+    if env_bool("COOKIES_SEGURAS", False):
+        # Con HTTPS en producción: el navegador sólo vuelve a conectarse por HTTPS durante un año (HSTS).
+        SECURE_HSTS_SECONDS = 31536000
+        SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024  # 2 MB por petición
 

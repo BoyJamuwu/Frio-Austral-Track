@@ -63,6 +63,12 @@ class LecturaSerializer(serializers.ModelSerializer):
             )
         return valor
 
+    def validate_humedad(self, valor):
+        # E-01: la humedad relativa sólo puede estar entre 0 y 100 % (CP-04 d).
+        if valor is not None and not 0 <= float(valor) <= 100:
+            raise serializers.ValidationError("La humedad relativa debe estar entre 0 y 100 %.")
+        return valor
+
     def validate_sensor(self, sensor):
         usuario = self.context["request"].user
         if usuario.rol == Rol.CONDUCTOR:

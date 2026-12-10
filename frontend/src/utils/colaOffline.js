@@ -9,6 +9,7 @@
 import { api } from "../api/cliente";
 
 const CLAVE = "fat_lecturas_pendientes";
+const CLAVE_RECHAZADAS = "fat_lecturas_rechazadas";
 const oyentes = new Set();
 
 export function leerPendientes() {
@@ -24,9 +25,26 @@ function guardar(lista) {
   oyentes.forEach((fn) => fn(lista));
 }
 
-export function agregarPendiente(lectura) {
+/** E-03: cada lectura pendiente queda asociada al usuario que la registró. */
+export function agregarPendiente(lectura, usuarioId) {
   const id = window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
-  guardar([...leerPendientes(), { id, ...lectura, estado: "PENDIENTE" }]);
+  guardar([...leerPendientes(), { id, ...lectura, usuario: usuarioId, estado: "PENDIENTE" }]);
+}
+
+export const pendientesDe = (usuarioId) => leerPendientes().filter((l) => l.usuario === usuarioId);
+
+export function leerRechazadas() {
+  try {
+    return JSON.parse(localStorage.getItem(CLAVE_RECHAZADAS)) || [];
+  } catch {
+    return [];
+  }
+}
+
+/** E-03: una lectura rechazada por la API no se borra; queda registrada para revisarla. */
+function registrarRechazada(lectura, mensaje) {
+  const lista = [...leerRechazadas(), { ...lectura, estado: "RECHAZADA", mensaje, rechazada_en: new Date().toISOString() }];
+  localStorage.setItem(CLAVE_RECHAZADAS, JSON.stringify(lista));
 }
 
 export function quitarPendiente(id) {
@@ -60,16 +78,19 @@ export function enviarLectura(l) {
 let enCurso = null;
 
 /**
- * Envía las lecturas pendientes en orden cronológico.
+ * Envía las lecturas pendientes DEL USUARIO CON SESIÓN, en orden cronológico (E-03).
  * - Si la API responde bien, la lectura se quita de la cola.
  * - Si no hay conexión con la API o la sesión expiró, se detiene y se reintenta después.
- * - Si la API rechaza la lectura (por ejemplo, error 400), se quita de la cola.
+ * - Si la API rechaza la lectura (por ejemplo, error 400), pasa a la lista de rechazadas
+ *   con el motivo, para que el conductor o el encargado la revisen.
+ * - Las lecturas de otro usuario no se envían con esta sesión.
  */
-export function sincronizarPendientes() {
-  if (enCurso) return enCurso;
+export function sincronizarPendientes(usuarioId) {
+  // Si ya hay una sincronización en curso, no se inicia otra ni se informa dos veces.
+  if (enCurso) return enCurso.then(() => ({ enviadas: 0, alertas: 0, rechazadas: [] }));
   enCurso = (async () => {
     const resultado = { enviadas: 0, alertas: 0, rechazadas: [] };
-    const lista = [...leerPendientes()].sort((a, b) => a.fecha_hora.localeCompare(b.fecha_hora));
+    const lista = pendientesDe(usuarioId).sort((a, b) => a.fecha_hora.localeCompare(b.fecha_hora));
     for (const lectura of lista) {
       if (!navigator.onLine) break;
       try {
@@ -80,6 +101,7 @@ export function sincronizarPendientes() {
       } catch (e) {
         if (e.estado === 0 || e.estado === 401) break;
         resultado.rechazadas.push({ lectura, mensaje: e.message });
+        registrarRechazada(lectura, e.message);
         quitarPendiente(lectura.id);
       }
     }

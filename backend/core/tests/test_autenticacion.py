@@ -119,3 +119,13 @@ class MaestrosValidacionTests(BaseAPITest):
         self.assertEqual(r.status_code, 400)
         self.assertIn("mensaje", r.data)
         self.assertIn("errores", r.data)
+
+
+class ConfiguracionSeguraTests(BaseAPITest):
+    def test_e02_ruta_inexistente_no_expone_informacion_interna(self):
+        # E-02 (CP-19): la respuesta es JSON genérico, sin la lista de rutas ni trazas.
+        r = self.client.get("/api/ruta-que-no-existe/")
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(r["Content-Type"], "application/json")
+        self.assertNotIn(b"URLconf", r.content)
+        self.assertEqual(r["Content-Security-Policy"], "default-src 'none'; frame-ancestors 'none'")
