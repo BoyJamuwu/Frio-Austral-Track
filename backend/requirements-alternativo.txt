@@ -1,0 +1,9 @@
+# Backend Frío-Austral Track — Python 3.10 a 3.13
+Django>=5.2,<5.3                       # LTS de referencia de la asignatura
+djangorestframework>=3.16,<3.17
+djangorestframework-simplejwt>=5.5,<6  # autenticación JWT + lista negra de tokens
+django-cors-headers>=4.7,<5
+django-filter>=25.1,<27
+PyMySQL>=1.1,<2                        # alternativa pura en Python si mysqlclient no instala
+reportlab>=4.2,<5                      # generación de certificados PDF
+python-dotenv>=1.0,<2                  # lectura del archivo .env
