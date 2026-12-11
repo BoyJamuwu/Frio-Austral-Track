@@ -55,11 +55,10 @@ if not exist "%VPY%" (
 "%VPY%" -m pip install --disable-pip-version-check -q -r "%BACK%\requirements-alternativo.txt"
 if errorlevel 1 goto :error
 
-REM Archivo .env del backend: se crea solo si no existe (no pisa uno propio).
-if not exist "%BACK%\.env" (
-    for /f "delims=" %%K in ('"%VPY%" -c "import secrets; print(secrets.token_urlsafe(50))"') do set "CLAVE=%%K"
-    call :crear_env
-)
+REM Archivo .env del backend: se crea si no existe y, si la clave secreta
+REM esta vacia, se completa (no pisa el resto de una configuracion propia).
+"%VPY%" "%BACK%\preparar_env_local.py"
+if errorlevel 1 goto :error
 
 REM --- 4. Base de datos SQLite ------------------------------------------------
 echo [4/6] Preparando la base de datos SQLite...
@@ -134,18 +133,6 @@ echo    backend\db_pruebas.sqlite3 y ejecute de nuevo este archivo.
 echo  ==============================================================
 echo.
 pause
-exit /b 0
-
-REM ---------------------------------------------------------------------------
-:crear_env
-> "%BACK%\.env" echo # Creado por ejecutar_profe_daniel.bat (revision con SQLite). Ver .env.example.
->>"%BACK%\.env" echo DJANGO_SECRET_KEY=%CLAVE%
->>"%BACK%\.env" echo DJANGO_DEBUG=False
->>"%BACK%\.env" echo DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
->>"%BACK%\.env" echo DB_ENGINE=sqlite
->>"%BACK%\.env" echo CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
->>"%BACK%\.env" echo FRONTEND_URL=http://localhost:5173
->>"%BACK%\.env" echo DEMO_PASSWORD=FrioAustral2026!
 exit /b 0
 
 :falta_python
