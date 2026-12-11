@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../../api/cliente";
 import { useAuth } from "../../auth/AuthContext";
 import Formulario from "../../componentes/Formulario";
@@ -11,12 +12,14 @@ const SEDES = { endpoint: "/sedes/", etiqueta: "nombre" };
 
 export function Camiones() {
   const { tieneRol } = useAuth();
+  const navegar = useNavigate();
   return (
     <PaginaCrud
       titulo="Camiones refrigerados"
       descripcion="Vehículos de la flota, capacidad, sede y estado de disponibilidad (RF-A01 / RF-B01)."
       endpoint="/camiones/"
       nombreRegistro="camión"
+      alClicFila={(f) => navegar(`/monitoreo/camiones/${f.id}`)}
       puedeEscribir={tieneRol(R.ADMIN, R.OPERACIONES)}
       columnas={[
         { titulo: "Patente", render: (f) => <strong>{f.patente}</strong> },
@@ -30,6 +33,7 @@ export function Camiones() {
         { nombre: "search", etiqueta: "Buscar", tipo: "texto", placeholder: "Patente, marca…" },
         { nombre: "sede", etiqueta: "Sede", api: SEDES },
         { nombre: "estado", etiqueta: "Estado", catalogo: "estados_camion" },
+        { nombre: "conductor_asignado", etiqueta: "Conductor", api: { endpoint: "/conductores/", etiqueta: "nombre" } },
       ]}
       campos={[
         { nombre: "patente", etiqueta: "Patente", requerido: true, ayuda: "Formato ABCD12 o AB1234", max: 8 },

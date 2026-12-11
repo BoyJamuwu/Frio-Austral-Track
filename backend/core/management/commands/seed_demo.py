@@ -197,12 +197,14 @@ class Command(BaseCommand):
         # En curso
         viaje(Cam[0], cond[0], rutas[1], ahora - timedelta(hours=1), [carga(C[0], "SALMON", "Filete de salmón premium", 80, Decimal("2400"))], "EN_CURSO")
         Cam[0].estado = Camion.Estado.EN_RUTA; Cam[0].save()
-        viaje(Cam[7], cond[2], rutas[3], ahora - timedelta(minutes=40), [carga(C[1], "CENTOLLA", "Centolla entera congelada", 50, Decimal("1500"))], "EN_CURSO")
-        Cam[7].estado = Camion.Estado.EN_RUTA; Cam[7].save()
+        # María Muñoz (conductor3) va en su camión LCDV45, que tiene la falla de frío en curso.
+        viaje(Cam[2], cond[2], rutas[0], ahora - timedelta(minutes=70), [carga(C[1], "CENTOLLA", "Centolla entera congelada", 50, Decimal("1500"))], "EN_CURSO")
+        Cam[2].estado = Camion.Estado.EN_RUTA; Cam[2].save()
         # Programados
         viaje(Cam[2], cond[3], rutas[4], hoy + timedelta(days=1, hours=8), [carga(C[3], "SALMON", "Salmón entero HG exportación", 300, Decimal("9500")),
                                                                          carga(C[3], "SALMON", "Porciones de salmón", 120, Decimal("3000"))], "PROGRAMADO")
         viaje(Cam[4], cond[1], rutas[2], hoy + timedelta(days=1, hours=10), [carga(C[2], "CENTOLLA", "Carne de centolla", 40, Decimal("600"))], "PROGRAMADO")
+        viaje(Cam[0], cond[0], rutas[0], hoy + timedelta(days=1, hours=14), [carga(C[3], "SALMON", "Filete de salmón congelado", 90, Decimal("2700"))], "PROGRAMADO")
         viaje(Cam[8], cond[4], rutas[5], hoy + timedelta(days=2, hours=9), [carga(C[1], "MARISCOS", "Choritos congelados", 60, Decimal("1800"))], "PROGRAMADO")
         # Cancelado
         viaje(Cam[3], cond[3], rutas[0], hoy + timedelta(days=3), [carga(C[0], "SALMON", "Salmón ahumado", 30, Decimal("450"))], "CANCELADO", "Cliente reprogramó la recepción")
@@ -214,6 +216,7 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def _monitoreo(self, u, b):
+        from core.termico import humedad_simulada
         from monitoreo import servicios
         from monitoreo.models import AlertaTermica, Sensor
 
@@ -245,7 +248,8 @@ class Command(BaseCommand):
             # Los 3 últimos sensores terminan 2 horas antes, para dejar espacio a la simulación desde la interfaz.
             desfase = timedelta(hours=2) if k >= 5 else timedelta(0)
             for i in range(n):
-                servicios.registrar_lectura(sensor_id=sensor.pk, temperatura=round(perfil(i, tipo), 2),
+                temperatura = round(perfil(i, tipo), 2)
+                servicios.registrar_lectura(sensor_id=sensor.pk, temperatura=temperatura, humedad=humedad_simulada(temperatura),
                                             fecha_hora=inicio - desfase + timedelta(minutes=5 * i), usuario=u["operaciones"])
         pasada = AlertaTermica.objects.filter(sensor=sensores[1]).first()
         if pasada:

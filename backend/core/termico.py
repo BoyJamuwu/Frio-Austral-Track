@@ -79,3 +79,11 @@ def rachas_sobre(lecturas: Iterable[Tuple[datetime, Decimal]], umbral: float) ->
     if actual:
         rachas.append(actual)
     return rachas
+
+
+def humedad_simulada(temperatura):
+    """Humedad relativa simulada (%): sube cuando la cámara se calienta (por ejemplo, con la puerta abierta)."""
+    import random
+
+    base = random.uniform(55, 68)
+    return round(min(base + max(float(temperatura) + 18, 0) * 2.5, 98), 1)

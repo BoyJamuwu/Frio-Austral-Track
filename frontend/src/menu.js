@@ -10,6 +10,10 @@ const { ADMIN, OPERACIONES, CALIDAD, CONDUCTOR, CLIENTE } = R;
 
 export const MENU = [
   {
+    titulo: "Inicio",
+    items: [{ ruta: "/mi-panel", texto: "Mi panel", roles: [CONDUCTOR] }],
+  },
+  {
     titulo: "Logística (Anexo A)",
     items: [
       { ruta: "/logistica", texto: "Panel operacional", roles: [ADMIN, OPERACIONES] },
@@ -60,6 +64,6 @@ export const INICIO = {
   ADMIN: "/logistica",
   OPERACIONES: "/logistica",
   CALIDAD: "/trazabilidad",
-  CONDUCTOR: "/logistica/viajes",
+  CONDUCTOR: "/mi-panel",
   CLIENTE: "/trazabilidad",
 };

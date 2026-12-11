@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../../api/cliente";
 import { useAuth } from "../../auth/AuthContext";
@@ -30,6 +31,7 @@ export function Rutas() {
         { titulo: "Sede", campo: "sede_nombre" },
         { titulo: "Distancia", render: (f) => `${numero(f.distancia_km)} km` },
         { titulo: "Duración", render: (f) => `${Math.floor(f.duracion_estimada_min / 60)} h ${f.duracion_estimada_min % 60} min` },
+        { titulo: "Mapa", render: (f) => (f.origen_lat !== null && f.destino_lat !== null ? <Insignia valor="ACTIVO" texto="con coordenadas" /> : <Insignia valor="PENDIENTE" texto="sin coordenadas" />) },
         { titulo: "Estado", render: (f) => <Insignia valor={f.activa ? "ACTIVO" : "INACTIVO"} texto={f.activa ? "activa" : "inactiva"} /> },
       ]}
       filtros={[{ nombre: "search", etiqueta: "Buscar", tipo: "texto" }, { nombre: "sede", etiqueta: "Sede", api: SEDES }]}
@@ -41,6 +43,10 @@ export function Rutas() {
         { nombre: "distancia_km", etiqueta: "Distancia estimada (km)", tipo: "numero", requerido: true },
         { nombre: "duracion_estimada_min", etiqueta: "Duración aproximada (min)", tipo: "numero", requerido: true },
         { nombre: "descripcion", etiqueta: "Descripción", ancho: 2 },
+        { nombre: "origen_lat", etiqueta: "Latitud del origen", tipo: "numero", ayuda: "Opcional: si se deja vacía y el origen es una ciudad conocida, se completa sola" },
+        { nombre: "origen_lng", etiqueta: "Longitud del origen", tipo: "numero" },
+        { nombre: "destino_lat", etiqueta: "Latitud del destino", tipo: "numero", ayuda: "Ej.: Castro -42.48, -73.7624" },
+        { nombre: "destino_lng", etiqueta: "Longitud del destino", tipo: "numero" },
         { nombre: "activa", etiqueta: "Activa", tipo: "check", defecto: true },
       ]}
     />
@@ -94,7 +100,14 @@ export function Viajes() {
   const gestion = tieneRol(R.ADMIN, R.OPERACIONES);
   const listado = useListado("/logistica/viajes/", gestion ? {} : { ordering: "-salida_programada" });
   const [formulario, setFormulario] = useState(null);
-  const [detalle, setDetalle] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const detalle = params.get("ver");
+  const setDetalle = (id) => {
+    const p = new URLSearchParams(params);
+    if (id) p.set("ver", id);
+    else p.delete("ver");
+    setParams(p, { replace: !id });
+  };
 
   return (
     <div>
@@ -300,7 +313,7 @@ function DetalleViaje({ id, gestion, alCambiar, alEditar, alEliminar }) {
         </div>
       </div>
       <div className="grilla-datos">
-        <Dato t="Camión" v={`${v.camion_patente} (capacidad ${kg(v.camion_capacidad_kg)})`} />
+        <Dato t="Camión" v={<><Link to={`/monitoreo/camiones/${v.camion}`}>{v.camion_patente}</Link> (capacidad {kg(v.camion_capacidad_kg)})</>} />
         <Dato t="Conductor" v={v.conductor_nombre} />
         <Dato t="Salida programada" v={fechaHora(v.salida_programada)} />
         <Dato t="Llegada estimada" v={fechaHora(v.llegada_estimada)} />
@@ -353,10 +366,13 @@ export const Dato = ({ t, v }) => (
 
 /* ------------------------------------------------------------------ */
 export function DashboardLogistica() {
+  const navegar = useNavigate();
   const [sede, setSede] = useState("");
   const { datos: d } = useRecurso("/logistica/dashboard/", { sede });
   const sedes = useOpciones("/sedes/", "nombre");
   if (!d) return <Cargando />;
+  const conSede = (ruta, campo = "sede") => (sede ? `${ruta}${ruta.includes("?") ? "&" : "?"}${campo}=${sede}` : ruta);
+  const irSede = (e) => e?.activePayload?.[0] && navegar(`/logistica/viajes?sede=${e.activePayload[0].payload.sede}`);
   return (
     <div>
       <Encabezado titulo="Panel operacional" descripcion={`Indicadores calculados por la API desde la base de datos · actualizado ${fechaHora(d.generado_en)}`}>
@@ -366,18 +382,18 @@ export function DashboardLogistica() {
         </select>
       </Encabezado>
       <div className="kpis">
-        <Tarjeta titulo="Camiones disponibles" valor={`${d.camiones.disponibles} / ${d.camiones.total}`} detalle={`${d.camiones.por_estado.MANTENIMIENTO} en mantenimiento · ${d.camiones.por_estado.FUERA_SERVICIO} fuera de servicio`} tono="verde" />
-        <Tarjeta titulo="Conductores disponibles" valor={`${d.conductores.disponibles} / ${d.conductores.total}`} />
-        <Tarjeta titulo="Viajes programados" valor={d.viajes.programados} tono="violeta" />
-        <Tarjeta titulo="Viajes en curso" valor={d.viajes.en_curso} tono="azul" />
-        <Tarjeta titulo="Viajes finalizados" valor={d.viajes.finalizados} detalle={`${d.viajes.cancelados} cancelados`} />
-        <Tarjeta titulo="Carga transportada" valor={kg(d.kg_transportados)} detalle="viajes finalizados" />
+        <Tarjeta titulo="Camiones disponibles" valor={`${d.camiones.disponibles} / ${d.camiones.total}`} detalle={`${d.camiones.por_estado.MANTENIMIENTO} en mantenimiento · ${d.camiones.por_estado.FUERA_SERVICIO} fuera de servicio`} tono="verde" a={conSede("/maestros/camiones?estado=DISPONIBLE")} />
+        <Tarjeta titulo="Conductores disponibles" valor={`${d.conductores.disponibles} / ${d.conductores.total}`} a={conSede("/maestros/conductores?disponibilidad=DISPONIBLE")} />
+        <Tarjeta titulo="Viajes programados" valor={d.viajes.programados} tono="violeta" a={conSede("/logistica/viajes?estado=PROGRAMADO")} />
+        <Tarjeta titulo="Viajes en curso" valor={d.viajes.en_curso} tono="azul" a={conSede("/logistica/viajes?estado=EN_CURSO")} />
+        <Tarjeta titulo="Viajes finalizados" valor={d.viajes.finalizados} detalle={`${d.viajes.cancelados} cancelados`} a={conSede("/logistica/viajes?estado=FINALIZADO")} />
+        <Tarjeta titulo="Carga transportada" valor={kg(d.kg_transportados)} detalle="viajes finalizados" a={conSede("/logistica/cargas?estado_viaje=FINALIZADO")} />
       </div>
       <div className="grilla-2">
         <div className="tarjeta">
           <h3>Operaciones por sede</h3>
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={d.por_sede}>
+            <BarChart data={d.por_sede} onClick={irSede} style={{ cursor: "pointer" }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="sede_nombre" />
               <YAxis allowDecimals={false} />
@@ -390,7 +406,7 @@ export function DashboardLogistica() {
           </ResponsiveContainer>
         </div>
         <div className="tarjeta">
-          <h3>Viajes finalizados (últimos 14 días)</h3>
+          <h3><Link to={conSede("/logistica/viajes?estado=FINALIZADO")}>Viajes finalizados</Link> (últimos 14 días)</h3>
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={d.finalizados_por_dia.map((x) => ({ ...x, dia: fecha(x.dia).slice(0, 5) }))}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -407,15 +423,27 @@ export function DashboardLogistica() {
           <h3>Disponibilidad de camiones por sede</h3>
           <table className="tabla tabla-compacta">
             <thead><tr><th>Sede</th><th>Camiones</th><th>Disponibles</th><th>En curso</th><th>Programados</th></tr></thead>
-            <tbody>{d.por_sede.map((s) => <tr key={s.sede}><td>{s.sede_nombre}</td><td>{s.camiones}</td><td>{s.camiones_disponibles}</td><td>{s.en_curso}</td><td>{s.programados}</td></tr>)}</tbody>
+            <tbody>
+              {d.por_sede.map((s) => (
+                <tr key={s.sede} className="fila-enlace" onClick={() => navegar(`/maestros/camiones?sede=${s.sede}`)} title="Ver camiones de la sede">
+                  <td>{s.sede_nombre}</td><td>{s.camiones}</td><td>{s.camiones_disponibles}</td><td>{s.en_curso}</td><td>{s.programados}</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
         <div className="tarjeta">
-          <h3>Próximas salidas</h3>
+          <h3><Link to={conSede("/logistica/viajes?estado=PROGRAMADO")}>Próximas salidas</Link></h3>
           {d.proximos_viajes.length === 0 ? <Vacio texto="No hay viajes programados." /> : (
             <table className="tabla tabla-compacta">
               <thead><tr><th>Salida</th><th>Viaje</th><th>Ruta</th><th>Camión</th></tr></thead>
-              <tbody>{d.proximos_viajes.map((v) => <tr key={v.id}><td>{fechaHora(v.salida_programada)}</td><td>{v.codigo}</td><td>{v.ruta}</td><td>{v.camion}</td></tr>)}</tbody>
+              <tbody>
+                {d.proximos_viajes.map((v) => (
+                  <tr key={v.id} className="fila-enlace" onClick={() => navegar(`/logistica/viajes?ver=${v.id}`)} title="Ver viaje">
+                    <td>{fechaHora(v.salida_programada)}</td><td>{v.codigo}</td><td>{v.ruta}</td><td>{v.camion}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           )}
         </div>

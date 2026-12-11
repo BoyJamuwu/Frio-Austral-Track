@@ -143,6 +143,56 @@ class CargaViewSet(ViewSetConRoles, viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
+class MiPanelView(APIView):
+    """GET /api/logistica/mi-panel/: panel de inicio del conductor.
+
+    Viaje en curso (o el próximo programado) con su origen, destino y la última ubicación del
+    camión, el estado térmico actual, los próximos viajes y algunos indicadores propios.
+    """
+
+    permission_classes = [PermisoPorRol]
+    roles_lectura = (Rol.CONDUCTOR,)
+
+    def get(self, request):
+        from monitoreo.detalle import conductor_json, detalle_camion, viaje_json
+
+        conductor = Conductor.objects.select_related("sede").filter(usuario=request.user).first()
+        if not conductor:
+            return Response({"mensaje": "Su usuario no está registrado como conductor."}, status=status.HTTP_404_NOT_FOUND)
+        viajes = Viaje.objects.select_related("ruta", "camion", "conductor").filter(conductor=conductor)
+        en_curso = viajes.filter(estado=Viaje.Estado.EN_CURSO).order_by("-inicio_real").first()
+        programados = list(viajes.filter(estado=Viaje.Estado.PROGRAMADO).order_by("salida_programada")[:5])
+        principal = en_curso or (programados[0] if programados else None)
+
+        camion = principal.camion if principal else (conductor.camiones_asignados.select_related("sede").first())
+        ficha = detalle_camion(camion) if camion else None
+        hace_30 = timezone.now() - timezone.timedelta(days=30)
+        finalizados_30 = viajes.filter(estado=Viaje.Estado.FINALIZADO, fin_real__gte=hace_30)
+
+        datos_principal = viaje_json(principal)
+        if principal:
+            datos_principal["acciones_permitidas"] = (
+                ["iniciar"] if principal.estado == Viaje.Estado.PROGRAMADO else ["finalizar"]
+            )
+        return Response({
+            "conductor": conductor_json(conductor),
+            "viaje": datos_principal,
+            "ficha_camion": ficha,
+            "proximos_viajes": [
+                {"id": v.id, "codigo": v.codigo, "salida_programada": v.salida_programada, "llegada_estimada": v.llegada_estimada,
+                 "ruta": f"{v.ruta.origen} → {v.ruta.destino}", "camion": v.camion.patente}
+                for v in programados if v != principal
+            ],
+            "estadisticas": {
+                "viajes_finalizados_30_dias": finalizados_30.count(),
+                "km_30_dias": float(finalizados_30.aggregate(t=Sum("ruta__distancia_km"))["t"] or 0),
+                "kg_30_dias": float(Carga.objects.filter(viaje__in=finalizados_30).aggregate(t=Sum("peso_kg"))["t"] or 0),
+                "viajes_totales": viajes.filter(estado=Viaje.Estado.FINALIZADO).count(),
+            },
+            "generado_en": timezone.now(),
+        })
+
+
 class DashboardLogisticaView(APIView):
     """RF-A08 / RN-A10: indicadores calculados con consultas a la base de datos."""
 

@@ -51,7 +51,7 @@ class LecturaSerializer(serializers.ModelSerializer):
         model = LecturaTermica
         fields = [
             "id", "sensor", "sensor_codigo", "camion", "camion_patente", "sede_nombre", "temperatura", "humedad",
-            "fecha_hora", "condicion", "condicion_nombre", "simulada", "desde_sensor", "registrada_en",
+            "latitud", "longitud", "fecha_hora", "condicion", "condicion_nombre", "simulada", "desde_sensor", "registrada_en",
         ]
         read_only_fields = ["camion", "condicion", "simulada", "registrada_en"]
 
@@ -69,6 +69,11 @@ class LecturaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("La humedad relativa debe estar entre 0 y 100 %.")
         return valor
 
+    def validate(self, attrs):
+        if (attrs.get("latitud") is None) != (attrs.get("longitud") is None):
+            raise serializers.ValidationError({"latitud": "Envíe latitud y longitud juntas, o ninguna."})
+        return attrs
+
     def validate_sensor(self, sensor):
         usuario = self.context["request"].user
         if usuario.rol == Rol.CONDUCTOR:
@@ -82,6 +87,7 @@ class LecturaSerializer(serializers.ModelSerializer):
         lectura, resultado = servicios.registrar_lectura(
             sensor_id=validated_data["sensor"].pk, temperatura=validated_data["temperatura"],
             humedad=validated_data.get("humedad"), fecha_hora=validated_data["fecha_hora"],
+            latitud=validated_data.get("latitud"), longitud=validated_data.get("longitud"),
             usuario=self.context["request"].user, simulada=not validated_data.get("desde_sensor", False),
         )
         self.resultado = resultado

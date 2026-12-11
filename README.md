@@ -153,6 +153,22 @@ Cada módulo separa responsabilidades: los **Models** con sus restricciones, los
 
 **ESP32:** abra el `.ino` en Arduino IDE, instale el paquete de placas *esp32* y la librería *DHT sensor library* (Adafruit), conecte el DHT22 al GPIO 4 y cargue el programa. El dispositivo aparece como `FrioAustral-ESP32`. Mide cada 5 minutos, que es la frecuencia que exige el backend (RN-B03).
 
+### 5.1 Ubicación del camión, fichas de detalle y panel del conductor
+
+| Función | Dónde está |
+|---|---|
+| Cada lectura del sensor lleva la ubicación GPS del teléfono del conductor (si da permiso); sin internet se guarda con la lectura pendiente | `frontend/src/paginas/monitoreo/SensorCamion.jsx`, campos `latitud`/`longitud` en `backend/monitoreo/models.py` |
+| Lecturas simuladas: posición estimada sobre la línea origen → destino del viaje en curso | `backend/monitoreo/ubicacion.py` |
+| Coordenadas de origen y destino de las rutas (se completan solas para ciudades conocidas) | `backend/core/geo.py`, `backend/logistica/models.py` |
+| **Ficha del camión** (`/monitoreo/camiones/<id>`): camión, conductor, viaje actual, última ubicación en el mapa, temperatura y humedad actuales, gráfico de la ruta actual y alertas | `frontend/src/paginas/monitoreo/DetalleCamion.jsx`, `backend/monitoreo/detalle.py` |
+| **Ficha del sensor** (`/monitoreo/sensores/<id>`) | mismo archivo |
+| **Panel del conductor** (`/mi-panel`, su página de inicio): viaje asignado con origen, destino, ubicación actual y avance, estado térmico, próximos viajes e indicadores | `frontend/src/paginas/logistica/PanelConductor.jsx`, `MiPanelView` en `backend/logistica/views.py` |
+| Indicadores y tablas de los paneles enlazan al listado ya filtrado (los filtros viajan en la URL, p. ej. `/logistica/viajes?estado=EN_CURSO`) | `useListado` en `frontend/src/utils/hooks.js`, `Tarjeta` en `frontend/src/componentes/ui.jsx` |
+| Certificado PDF con gráficos de temperatura y humedad de todas las lecturas del pedido | `backend/trazabilidad/pdf.py` |
+
+Los mapas usan Leaflet con mapas base de OpenStreetMap: el navegador necesita acceso a internet para cargar el fondo del mapa (los puntos y la ruta se dibujan igual).
+La ubicación del navegador (GPS) también exige HTTPS o `http://localhost`, igual que el Bluetooth.
+
 ## 6. Seguridad implementada
 
 - **JWT:** token de acceso de 15 min y refresh de 8 h con **rotación y lista negra**. El *logout* invalida el refresh token en el servidor. En el navegador, el token de acceso vive sólo en memoria y el refresh en `sessionStorage`.

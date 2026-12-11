@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { api } from "../../api/cliente";
 import { useAuth } from "../../auth/AuthContext";
@@ -40,12 +41,49 @@ export function GraficoTemperaturas({ datos, alto = 280 }) {
   );
 }
 
+/**
+ * Gráfico de temperatura (eje izquierdo) y humedad relativa (eje derecho) de las lecturas
+ * registradas, con la banda normal y los umbrales de la cadena de frío.
+ */
+export function GraficoTempHumedad({ datos, alto = 300 }) {
+  const varios = datos.length > 1 && new Date(datos[datos.length - 1].fecha_hora).toDateString() !== new Date(datos[0].fecha_hora).toDateString();
+  const serie = datos.map((l) => ({
+    ...l,
+    t: varios ? fechaHora(l.fecha_hora).slice(0, -3) : hora(l.fecha_hora),
+    temperatura: Number(l.temperatura),
+    humedad: l.humedad === null || l.humedad === undefined ? null : Number(l.humedad),
+  }));
+  const conHumedad = serie.some((l) => l.humedad !== null);
+  return (
+    <ResponsiveContainer width="100%" height={alto}>
+      <ComposedChart data={serie} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="t" minTickGap={30} />
+        <YAxis yAxisId="t" domain={[-26, (max) => Math.max(-8, Math.ceil(max + 1))]} unit="°" />
+        {conHumedad && <YAxis yAxisId="h" orientation="right" domain={[0, 100]} unit="%" />}
+        <Tooltip
+          formatter={(v, n) => (n === "Humedad (%)" ? [`${numero(v)} %`, "Humedad"] : [`${numero(v)} °C`, "Temperatura"])}
+          labelFormatter={(_, p) => (p?.[0] ? fechaHora(p[0].payload.fecha_hora) : "")}
+        />
+        <Legend />
+        <ReferenceArea yAxisId="t" y1={-22} y2={-18} fill="#2e9e6b" fillOpacity={0.1} />
+        <ReferenceLine yAxisId="t" y={-15} stroke="#d97706" strokeDasharray="5 4" label={{ value: "-15 °C crítico", position: "insideTopLeft", fontSize: 11 }} />
+        <ReferenceLine yAxisId="t" y={-12} stroke="#c0392b" strokeDasharray="5 4" label={{ value: "-12 °C pérdida", position: "insideTopLeft", fontSize: 11 }} />
+        {conHumedad && <Line yAxisId="h" dataKey="humedad" name="Humedad (%)" stroke="#5fa8d3" strokeDasharray="4 3" dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls />}
+        <Line yAxisId="t" dataKey="temperatura" name="Temperatura (°C)" stroke="#0b3a5b" dot={false} strokeWidth={2} isAnimationActive={false} />
+      </ComposedChart>
+    </ResponsiveContainer>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 export function Sensores() {
   const { tieneRol } = useAuth();
+  const navegar = useNavigate();
   return (
     <PaginaCrud
       titulo="Sensores térmicos"
+      alClicFila={(f) => navegar(`/monitoreo/sensores/${f.id}`)}
       descripcion="Registro y asignación de sensores a vehículos. Un sensor sólo puede estar en un vehículo a la vez (RF-B02, RN-B01)."
       endpoint="/monitoreo/sensores/"
       nombreRegistro="sensor"
@@ -77,13 +115,14 @@ export function Sensores() {
 /* ------------------------------------------------------------------ */
 export function EstadoFlota() {
   const { tieneRol } = useAuth();
-  const [sede, setSede] = useState("");
+  const [params] = useSearchParams();
+  const [sede, setSede] = useState(params.get("sede") || "");
   const { datos, recargar } = useRecurso("/monitoreo/estado-camiones/", { sede });
   const sedes = useOpciones("/sedes/", "nombre");
   const conductor = tieneRol(R.CONDUCTOR);
   return (
     <div>
-      <Encabezado titulo={conductor ? "Mi camión" : "Estado térmico de la flota"} descripcion="Última temperatura registrada y condición térmica de cada vehículo (RF-B04).">
+      <Encabezado titulo={conductor ? "Mi camión" : "Estado térmico de la flota"} descripcion="Última temperatura registrada y condición térmica de cada vehículo (RF-B04). Haga clic en un camión para ver su detalle.">
         {!conductor && (
           <select value={sede} onChange={(e) => setSede(e.target.value)}>
             <option value="">Todas las sedes</option>
@@ -95,12 +134,15 @@ export function EstadoFlota() {
       {!datos ? <Cargando /> : datos.length === 0 ? <Vacio texto={conductor ? "No tiene un vehículo con sensores asignado." : "No hay vehículos con sensores."} /> : (
         <div className="flota">
           {datos.map((c) => (
-            <div key={c.camion} className={`camion-tarjeta condicion-${(c.condicion || "sin").toLowerCase()}`}>
+            <Link key={c.camion} to={`/monitoreo/camiones/${c.camion}`} title="Ver detalle del camión" className={`camion-tarjeta condicion-${(c.condicion || "sin").toLowerCase()}`}>
               <div className="camion-cab">
                 <strong>{c.patente}</strong>
                 <Insignia valor={c.condicion} />
               </div>
-              <div className="camion-temp">{c.ultima_lectura ? grados(c.ultima_lectura.temperatura) : "Sin lecturas"}</div>
+              <div className="camion-temp">
+                {c.ultima_lectura ? grados(c.ultima_lectura.temperatura) : "Sin lecturas"}
+                {c.ultima_lectura?.humedad !== null && c.ultima_lectura?.humedad !== undefined && <small> · {numero(c.ultima_lectura.humedad)} % HR</small>}
+              </div>
               <div className="texto-suave">{c.ultima_lectura ? `${fechaHora(c.ultima_lectura.fecha_hora)} · ${c.ultima_lectura.sensor}` : ""}</div>
               <div className="texto-suave">{c.sede}{c.conductor ? ` · ${c.conductor}` : ""}</div>
               {c.alerta_activa && (
@@ -110,7 +152,7 @@ export function EstadoFlota() {
                 </div>
               )}
               {c.incidencias_abiertas > 0 && !c.alerta_activa && <div className="texto-suave">{c.incidencias_abiertas} incidencia(s) por cerrar</div>}
-            </div>
+            </Link>
           ))}
         </div>
       )}
@@ -151,7 +193,7 @@ export function Lecturas() {
       {sensorGrafico && serie?.results?.length > 0 && (
         <div className="tarjeta">
           <h3>Últimas {serie.results.length} lecturas del sensor</h3>
-          <GraficoTemperaturas datos={[...serie.results].reverse()} />
+          <GraficoTempHumedad datos={[...serie.results].reverse()} />
         </div>
       )}
       {!sensorGrafico && <p className="nota">Seleccione un sensor en los filtros para ver el gráfico de temperaturas.</p>}
@@ -162,7 +204,10 @@ export function Lecturas() {
             <tbody>
               {listado.filas.map((l) => (
                 <tr key={l.id}>
-                  <td>{fechaHora(l.fecha_hora)}</td><td>{l.camion_patente}</td><td>{l.sensor_codigo}</td><td>{l.sede_nombre}</td>
+                  <td>{fechaHora(l.fecha_hora)}</td>
+                  <td><Link to={`/monitoreo/camiones/${l.camion}`}>{l.camion_patente}</Link></td>
+                  <td>{conductor ? l.sensor_codigo : <Link to={`/monitoreo/sensores/${l.sensor}`}>{l.sensor_codigo}</Link>}</td>
+                  <td>{l.sede_nombre}</td>
                   <td><strong>{grados(l.temperatura)}</strong></td>
                   <td>{l.humedad === null || l.humedad === undefined ? "—" : `${numero(l.humedad)} %`}</td>
                   <td>{l.simulada ? "Simulada / manual" : "Sensor ESP32"}</td>
@@ -248,7 +293,14 @@ function FormLectura({ modo, sensores, alTerminar }) {
 /* ------------------------------------------------------------------ */
 export function Alertas() {
   const listado = useListado("/monitoreo/alertas/", {});
-  const [detalle, setDetalle] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const detalle = params.get("ver");
+  const setDetalle = (id) => {
+    const p = new URLSearchParams(params);
+    if (id) p.set("ver", id);
+    else p.delete("ver");
+    setParams(p, { replace: !id });
+  };
   const { tieneRol } = useAuth();
   return (
     <div>
@@ -257,6 +309,7 @@ export function Alertas() {
         valores={listado.filtros}
         alCambiar={listado.setFiltros}
         definicion={[
+          { nombre: "abiertas", etiqueta: "Abiertas", opciones: [{ valor: "true", nombre: "Pendientes o en atención" }, { valor: "false", nombre: "Resueltas" }] },
           { nombre: "estado", etiqueta: "Estado", catalogo: "estados_incidencia" },
           ...(tieneRol(R.CONDUCTOR) ? [] : [
             { nombre: "camion", etiqueta: "Camión", api: { endpoint: "/camiones/", etiqueta: "patente" } },
@@ -336,7 +389,10 @@ function DetalleAlerta({ id, alCambiar }) {
       <div className="detalle-cabecera">
         <div>
           <h2>{a.codigo} <Insignia valor={a.estado} texto={a.estado_nombre} /> {a.riesgo_perdida && <Insignia valor="CRITICA" texto="riesgo de pérdida de carga" />}</h2>
-          <p>{a.camion_patente} · {a.sensor_codigo} · {a.sede_nombre}{a.conductor_nombre ? ` · ${a.conductor_nombre}` : ""}</p>
+          <p>
+            <Link to={`/monitoreo/camiones/${a.camion}`}>{a.camion_patente}</Link> ·{" "}
+            {gestion ? <Link to={`/monitoreo/sensores/${a.sensor}`}>{a.sensor_codigo}</Link> : a.sensor_codigo} · {a.sede_nombre}{a.conductor_nombre ? ` · ${a.conductor_nombre}` : ""}
+          </p>
         </div>
         {gestion && (
           <div className="botonera">
@@ -353,7 +409,7 @@ function DetalleAlerta({ id, alCambiar }) {
         <Dato t="Minutos sobre -15 °C" v={numero(a.minutos_sobre_umbral)} />
         <Dato t="Riesgo de pérdida desde" v={fechaHora(a.fecha_riesgo_perdida)} />
       </div>
-      {serie?.results?.length > 0 && <GraficoTemperaturas datos={serie.results} alto={220} />}
+      {serie?.results?.length > 0 && <GraficoTempHumedad datos={serie.results} alto={240} />}
       {a.acciones_correctivas && (<><h4>Acciones correctivas</h4><p className="pre">{a.acciones_correctivas}</p></>)}
       <h4>Seguimiento</h4>
       <ol className="linea-tiempo">
@@ -390,6 +446,7 @@ function DetalleAlerta({ id, alCambiar }) {
 
 /* ------------------------------------------------------------------ */
 export function DashboardMonitoreo() {
+  const navegar = useNavigate();
   const [horas, setHoras] = useState(24);
   const [sede, setSede] = useState("");
   const [camion, setCamion] = useState("");
@@ -398,6 +455,9 @@ export function DashboardMonitoreo() {
   const camiones = useOpciones("/camiones/", "patente");
   if (!d) return <Cargando />;
   const patente = camiones.find((c) => String(c.valor) === String(d.serie_camion))?.nombre;
+  const filtroSede = sede ? `?sede=${sede}` : "";
+  const irCamion = (e) => e?.activePayload?.[0] && navegar(`/monitoreo/camiones/${e.activePayload[0].payload.camion}`);
+  const irSede = (e) => e?.activePayload?.[0] && navegar(`/monitoreo/lecturas?sede=${e.activePayload[0].payload.sede_id}`);
   return (
     <div>
       <Encabezado titulo="Panel de monitoreo térmico" descripcion={`Indicadores calculados por la API desde la base de datos · ${fechaHora(d.generado_en)}`}>
@@ -410,28 +470,29 @@ export function DashboardMonitoreo() {
         </select>
       </Encabezado>
       <div className="kpis">
-        <Tarjeta titulo="Vehículos monitoreados" valor={d.vehiculos_monitoreados} detalle={`${d.sensores_activos} sensores activos`} />
-        <Tarjeta titulo="Lecturas del período" valor={numero(d.lecturas.total)} detalle={`promedio ${grados(d.lecturas.promedio)}`} />
-        <Tarjeta titulo="Alertas activas" valor={d.alertas.activas} detalle={`${d.alertas.pendientes} pendientes · ${d.alertas.en_atencion} en atención`} tono={d.alertas.activas ? "rojo" : "verde"} />
-        <Tarjeta titulo="Riesgo de pérdida" valor={d.alertas.con_riesgo_perdida} tono={d.alertas.con_riesgo_perdida ? "rojo" : undefined} />
-        <Tarjeta titulo="Incidencias resueltas" valor={d.alertas.resueltas} tono="verde" />
-        <Tarjeta titulo="Rango del período" valor={`${grados(d.lecturas.minima)} / ${grados(d.lecturas.maxima)}`} detalle="mínima / máxima" />
+        <Tarjeta titulo="Vehículos monitoreados" valor={d.vehiculos_monitoreados} detalle={`${d.sensores_activos} sensores activos`} a={`/monitoreo/flota${sede ? `?sede=${sede}` : ""}`} />
+        <Tarjeta titulo="Lecturas del período" valor={numero(d.lecturas.total)} detalle={`promedio ${grados(d.lecturas.promedio)}`} a={`/monitoreo/lecturas${filtroSede}`} />
+        <Tarjeta titulo="Alertas activas" valor={d.alertas.activas} detalle={`${d.alertas.pendientes} pendientes · ${d.alertas.en_atencion} en atención`} tono={d.alertas.activas ? "rojo" : "verde"} a={`/monitoreo/alertas?abiertas=true${sede ? `&sede=${sede}` : ""}`} />
+        <Tarjeta titulo="Riesgo de pérdida" valor={d.alertas.con_riesgo_perdida} tono={d.alertas.con_riesgo_perdida ? "rojo" : undefined} a={`/monitoreo/alertas?riesgo_perdida=true${sede ? `&sede=${sede}` : ""}`} />
+        <Tarjeta titulo="Incidencias resueltas" valor={d.alertas.resueltas} tono="verde" a={`/monitoreo/alertas?estado=RESUELTA${sede ? `&sede=${sede}` : ""}`} />
+        <Tarjeta titulo="Rango del período" valor={`${grados(d.lecturas.minima)} / ${grados(d.lecturas.maxima)}`} detalle="mínima / máxima" a={`/monitoreo/lecturas?ordering=-temperatura${sede ? `&sede=${sede}` : ""}`} />
       </div>
       <div className="tarjeta">
         <div className="tarjeta-cab">
-          <h3>Temperatura {patente ? `— ${patente}` : ""}</h3>
+          <h3>Temperatura y humedad {patente ? <>— <Link to={`/monitoreo/camiones/${d.serie_camion}`}>{patente}</Link></> : ""}</h3>
           <select value={camion} onChange={(e) => setCamion(e.target.value)}>
             <option value="">Camión con la lectura más reciente</option>
             {camiones.map((c) => <option key={c.valor} value={c.valor}>{c.nombre}</option>)}
           </select>
         </div>
-        {d.serie.length ? <GraficoTemperaturas datos={d.serie} /> : <Vacio texto="Sin lecturas en el período." />}
+        {d.serie.length ? <GraficoTempHumedad datos={d.serie} /> : <Vacio texto="Sin lecturas en el período." />}
       </div>
       <div className="grilla-2">
         <div className="tarjeta">
           <h3>Condición térmica por vehículo</h3>
+          <small className="texto-suave">Haga clic en una barra para ver el detalle del camión.</small>
           <ResponsiveContainer width="100%" height={Math.max(220, d.por_camion.length * 34)}>
-            <BarChart data={d.por_camion} layout="vertical" margin={{ left: 10 }}>
+            <BarChart data={d.por_camion} layout="vertical" margin={{ left: 10 }} onClick={irCamion} style={{ cursor: "pointer" }}>
               <CartesianGrid strokeDasharray="3 3" horizontal={false} />
               <XAxis type="number" allowDecimals={false} />
               <YAxis type="category" dataKey="camion__patente" width={70} />
@@ -446,7 +507,7 @@ export function DashboardMonitoreo() {
         <div className="tarjeta">
           <h3>Distribución por sede</h3>
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={d.por_sede}>
+            <BarChart data={d.por_sede} onClick={irSede} style={{ cursor: "pointer" }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="sede" />
               <YAxis allowDecimals={false} />
@@ -459,7 +520,13 @@ export function DashboardMonitoreo() {
           </ResponsiveContainer>
           <table className="tabla tabla-compacta">
             <thead><tr><th>Sede</th><th>Alertas abiertas</th></tr></thead>
-            <tbody>{d.por_sede.map((s) => <tr key={s.sede}><td>{s.sede}</td><td>{s.alertas_activas}</td></tr>)}</tbody>
+            <tbody>
+              {d.por_sede.map((s) => (
+                <tr key={s.sede} className="fila-enlace" onClick={() => navegar(`/monitoreo/alertas?abiertas=true&sede=${s.sede_id}`)}>
+                  <td>{s.sede}</td><td>{s.alertas_activas}</td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       </div>

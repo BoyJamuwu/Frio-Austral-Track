@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 
 /* ------------------------------------------------------------------ */
 /* Avisos (mensajes de confirmación o error devueltos por la API)      */
@@ -134,13 +135,25 @@ export function Paginacion({ datos, pagina, setPagina }) {
   );
 }
 
-export function Tarjeta({ titulo, valor, detalle, tono }) {
-  return (
-    <div className={`kpi ${tono ? `kpi-${tono}` : ""}`}>
+/** Indicador del panel. Con `a` (ruta) se vuelve un enlace a la sección de la que habla. */
+export function Tarjeta({ titulo, valor, detalle, tono, a }) {
+  const contenido = (
+    <>
       <span className="kpi-titulo">{titulo}</span>
       <strong className="kpi-valor">{valor ?? "—"}</strong>
       {detalle && <span className="kpi-detalle">{detalle}</span>}
-    </div>
+      {a && <span className="kpi-ir" aria-hidden="true">Ver detalle →</span>}
+    </>
+  );
+  const clase = `kpi ${tono ? `kpi-${tono}` : ""}`;
+  return a ? <Link to={a} className={`${clase} kpi-enlace`} title={`Ir a: ${titulo}`}>{contenido}</Link> : <div className={clase}>{contenido}</div>;
+}
+
+/** Enlace "← Volver" que regresa a la página anterior (o a `a` si se entró directo). */
+export function Volver({ a = "/" }) {
+  const navegar = useNavigate();
+  return (
+    <button className="btn" onClick={() => (window.history.length > 1 ? navegar(-1) : navegar(a))}>← Volver</button>
   );
 }
 

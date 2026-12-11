@@ -56,7 +56,7 @@ Listados paginados: `?page=2&page_size=50` → `{"count", "next", "previous", "r
 
 | Método y ruta | Descripción |
 |---|---|
-| `GET/POST /logistica/rutas/` · `GET/PUT/PATCH/DELETE /logistica/rutas/{id}/` | Rutas (RF-A03) |
+| `GET/POST /logistica/rutas/` · `GET/PUT/PATCH/DELETE /logistica/rutas/{id}/` | Rutas (RF-A03). Campos opcionales `origen_lat`, `origen_lng`, `destino_lat`, `destino_lng` para el mapa: si se dejan vacíos y el origen/destino es una ciudad conocida, se completan solos |
 | `GET/POST /logistica/cargas/` · `…/{id}/` | Cargas (RF-A04). Filtros: `cliente`, `tipo_producto`, `sin_viaje`, `camion`, `conductor`, `sede`, `estado_viaje`, `fecha_desde`, `fecha_hasta` |
 | `GET/POST /logistica/viajes/` | Listado/historial (RF-A07) y programación (RF-A05). Filtros: `estado`, `camion`, `conductor`, `sede`, `ruta`, `fecha_desde`, `fecha_hasta` |
 | `GET/PUT/PATCH/DELETE /logistica/viajes/{id}/` | Modificar/eliminar sólo si está **programado** |
@@ -65,6 +65,7 @@ Listados paginados: `?page=2&page_size=50` → `{"count", "next", "previous", "r
 | `POST /logistica/viajes/{id}/cancelar/` | `{"motivo"}` Programado → Cancelado (operaciones) |
 | `GET /logistica/viajes/{id}/historial/` | Cambios de estado con fecha y hora (RF-A06) |
 | `GET /logistica/dashboard/?sede=` | Indicadores (RF-A08) |
+| `GET /logistica/mi-panel/` | **Sólo conductor.** Viaje en curso (o el próximo programado) con origen, destino y coordenadas, ficha de su camión (última ubicación, estado térmico, serie de la ruta actual), próximos viajes e indicadores de los últimos 30 días |
 
 Ejemplo — programar un viaje:
 
@@ -78,11 +79,13 @@ POST /api/logistica/viajes/
 | Método y ruta | Descripción |
 |---|---|
 | `GET/POST /monitoreo/sensores/` · `…/{id}/` | Sensores y su asignación (RF-B02) |
-| `GET/POST /monitoreo/lecturas/` | Historial (filtros `sensor`, `camion`, `sede`, `condicion`, `fecha_desde`, `fecha_hasta`, `dia_desde`, `dia_hasta`) y registro (RF-B03): `{"sensor","temperatura","humedad?","fecha_hora","desde_sensor?"}`. `desde_sensor: true` indica que la lectura llegó del ESP32 por Bluetooth (queda con `simulada: false`). **Sin PUT/PATCH/DELETE** |
+| `GET /monitoreo/sensores/{id}/detalle/` | Ficha del sensor: datos, última lectura y la ficha del camión donde está instalado, con la serie sólo de ese sensor |
+| `GET /monitoreo/camiones/{id}/?sensor=` | Ficha del camión: vehículo, conductor, sensores, viaje actual (o último), última ubicación (`km_al_destino`), estado térmico actual (temperatura y humedad), alertas y la **serie de lecturas de la ruta actual** (`serie.alcance`: `viaje_actual`, `ultimo_viaje` o `ultimas_horas`). El conductor sólo ve su camión |
+| `GET/POST /monitoreo/lecturas/` | Historial (filtros `sensor`, `camion`, `sede`, `condicion`, `fecha_desde`, `fecha_hasta`, `dia_desde`, `dia_hasta`) y registro (RF-B03): `{"sensor","temperatura","humedad?","latitud?","longitud?","fecha_hora","desde_sensor?"}`. La ubicación viene del GPS del teléfono del conductor; en las lecturas simuladas sin ubicación se estima sobre la ruta del viaje en curso. `desde_sensor: true` indica que la lectura llegó del ESP32 por Bluetooth (queda con `simulada: false`). **Sin PUT/PATCH/DELETE** |
 | `POST /monitoreo/lecturas/simular/` | `{"sensor","escenario","cantidad","inicio?"}` genera lecturas cada 5 min |
 | `GET /monitoreo/lecturas/escenarios/` | Escenarios: normal, desviacion, critica, riesgo, recuperacion |
 | `GET /monitoreo/estado-camiones/` | Última temperatura y condición de cada vehículo (RF-B04) |
-| `GET /monitoreo/alertas/` · `…/{id}/` | Alertas/incidencias (sólo lectura; las crea el sistema). Filtros `estado`, `camion`, `sensor`, `sede`, `riesgo_perdida`, `anomalia_activa`, `fecha_desde`, `fecha_hasta` |
+| `GET /monitoreo/alertas/` · `…/{id}/` | Alertas/incidencias (sólo lectura; las crea el sistema). Filtros `estado`, `abiertas` (pendientes o en atención), `camion`, `sensor`, `sede`, `riesgo_perdida`, `anomalia_activa`, `fecha_desde`, `fecha_hasta` |
 | `POST /monitoreo/alertas/{id}/atender/` | Pendiente → En atención |
 | `POST /monitoreo/alertas/{id}/resolver/` | `{"acciones_correctivas"}` En atención → Resuelta |
 | `POST /monitoreo/alertas/{id}/seguimiento/` | `{"tipo":"ACCION"|"OBSERVACION","texto"}` (conductor del vehículo u operaciones) |

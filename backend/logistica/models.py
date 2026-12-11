@@ -19,6 +19,12 @@ class Ruta(models.Model):
     duracion_estimada_min = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     descripcion = models.CharField(max_length=255, blank=True)
     activa = models.BooleanField(default=True)
+    # Coordenadas del origen y destino para mostrar la ruta en el mapa. Si se dejan vacías y el
+    # nombre corresponde a una ciudad conocida, se completan automáticamente (core/geo.py).
+    origen_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    origen_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    destino_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    destino_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
 
     class Meta:
         ordering = ["codigo"]
@@ -28,6 +34,27 @@ class Ruta(models.Model):
 
     def __str__(self):
         return f"{self.codigo}: {self.origen} → {self.destino}"
+
+    @property
+    def coordenadas_origen(self):
+        return (self.origen_lat, self.origen_lng) if self.origen_lat is not None and self.origen_lng is not None else None
+
+    @property
+    def coordenadas_destino(self):
+        return (self.destino_lat, self.destino_lng) if self.destino_lat is not None and self.destino_lng is not None else None
+
+    def completar_coordenadas(self):
+        """Completa las coordenadas vacías con las de una ciudad conocida (si la hay)."""
+        from core.geo import coordenadas_ciudad
+
+        if self.coordenadas_origen is None and (c := coordenadas_ciudad(self.origen)):
+            self.origen_lat, self.origen_lng = c
+        if self.coordenadas_destino is None and (c := coordenadas_ciudad(self.destino)):
+            self.destino_lat, self.destino_lng = c
+
+    def save(self, *args, **kwargs):
+        self.completar_coordenadas()
+        super().save(*args, **kwargs)
 
 
 class Viaje(models.Model):

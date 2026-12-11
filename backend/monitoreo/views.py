@@ -14,6 +14,7 @@ from core.permisos import PermisoPorRol, ViewSetConRoles
 from core.termico import Condicion, clasificar
 
 from . import servicios
+from .detalle import detalle_camion
 from .models import AlertaTermica, LecturaTermica, SeguimientoIncidencia, Sensor
 from .serializers import (
     AlertaSerializer,
@@ -45,6 +46,21 @@ class SensorViewSet(ViewSetConRoles, viewsets.ModelViewSet):
 
     def get_queryset(self):
         return filtrar_por_conductor(Sensor.objects.select_related("camion"), self.request.user)
+
+    @action(detail=True, methods=["get"])
+    def detalle(self, request, pk=None):
+        """GET /api/monitoreo/sensores/<id>/detalle/: ficha del sensor con la serie de la ruta actual."""
+        sensor = self.get_object()
+        datos = self.get_serializer(sensor).data
+        ultima = sensor.lecturas.order_by("-fecha_hora").first()
+        datos["total_lecturas"] = sensor.lecturas.count()
+        datos["primera_lectura"] = sensor.lecturas.order_by("fecha_hora").values_list("fecha_hora", flat=True).first()
+        datos["ultima_lectura"] = {
+            "temperatura": float(ultima.temperatura), "humedad": float(ultima.humedad) if ultima.humedad is not None else None,
+            "fecha_hora": ultima.fecha_hora, "condicion": ultima.condicion,
+        } if ultima else None
+        datos["ficha_camion"] = detalle_camion(sensor.camion, sensor=sensor) if sensor.camion_id else None
+        return Response(datos)
 
 
 class FiltroLectura(django_filters.FilterSet):
@@ -118,6 +134,7 @@ class LecturaViewSet(ViewSetConRoles, mixins.CreateModelMixin, mixins.ListModelM
 
 
 class FiltroAlerta(django_filters.FilterSet):
+    abiertas = django_filters.BooleanFilter(method="filtrar_abiertas")
     fecha_desde = DiaDesdeFilter(field_name="fecha_alerta")
     fecha_hasta = DiaHastaFilter(field_name="fecha_alerta")
     sede = django_filters.NumberFilter(field_name="camion__sede")
@@ -125,6 +142,12 @@ class FiltroAlerta(django_filters.FilterSet):
     class Meta:
         model = AlertaTermica
         fields = ["camion", "sensor", "sede", "estado", "riesgo_perdida", "anomalia_activa"]
+
+    def filtrar_abiertas(self, qs, nombre, valor):
+        """abiertas=true: pendientes o en atención (las que muestra el panel como «activas»)."""
+        if valor is None:
+            return qs
+        return qs.exclude(estado=AlertaTermica.Estado.RESUELTA) if valor else qs.filter(estado=AlertaTermica.Estado.RESUELTA)
 
 
 class AlertaViewSet(ViewSetConRoles, viewsets.ReadOnlyModelViewSet):
@@ -207,6 +230,7 @@ class EstadoCamionesView(APIView):
                 "sensores": list(camion.sensores.values("id", "codigo", "estado")),
                 "ultima_lectura": {
                     "temperatura": float(ultima.temperatura), "fecha_hora": ultima.fecha_hora,
+                    "humedad": float(ultima.humedad) if ultima.humedad is not None else None,
                     "sensor": ultima.sensor.codigo, "condicion": ultima.condicion,
                 } if ultima else None,
                 "condicion": condicion,
@@ -217,6 +241,30 @@ class EstadoCamionesView(APIView):
                 "incidencias_abiertas": abiertas,
             })
         return Response(resultado)
+
+
+class DetalleCamionView(APIView):
+    """GET /api/monitoreo/camiones/<id>/: ficha completa del camión (vehículo, conductor, viaje actual,
+    última ubicación, estado térmico y lecturas de temperatura y humedad de la ruta actual)."""
+
+    permission_classes = [PermisoPorRol]
+    roles_lectura = CON_CONDUCTOR
+
+    def get(self, request, pk):
+        camiones = Camion.objects.select_related("sede", "conductor_asignado__sede")
+        if request.user.rol == Rol.CONDUCTOR:
+            # RN-B09: sólo su camión asignado o el del viaje que está realizando.
+            camiones = camiones.filter(
+                Q(conductor_asignado__usuario=request.user)
+                | Q(viajes__conductor__usuario=request.user, viajes__estado="EN_CURSO")
+            ).distinct()
+        camion = camiones.filter(pk=pk).first()
+        if not camion:
+            return Response({"mensaje": "Camión no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        sensor = None
+        if request.query_params.get("sensor"):
+            sensor = camion.sensores.filter(pk=request.query_params["sensor"]).first()
+        return Response(detalle_camion(camion, sensor=sensor))
 
 
 class DashboardMonitoreoView(APIView):
@@ -255,7 +303,7 @@ class DashboardMonitoreoView(APIView):
                 continue
             ls = LecturaTermica.objects.filter(fecha_hora__gte=desde, camion__sede=s)
             por_sede.append({
-                "sede": s.nombre,
+                "sede": s.nombre, "sede_id": s.id,
                 "normales": ls.filter(condicion=Condicion.NORMAL).count(),
                 "desviaciones": ls.filter(condicion=Condicion.DESVIACION).count(),
                 "criticas": ls.filter(condicion=Condicion.CRITICA).count(),
@@ -267,9 +315,9 @@ class DashboardMonitoreoView(APIView):
         serie = []
         if camion_id:
             serie = [
-                {"fecha_hora": f, "temperatura": float(t), "sensor": s}
-                for f, t, s in LecturaTermica.objects.filter(camion_id=camion_id, fecha_hora__gte=desde)
-                .order_by("fecha_hora").values_list("fecha_hora", "temperatura", "sensor__codigo")[:2000]
+                {"fecha_hora": f, "temperatura": float(t), "humedad": float(h) if h is not None else None, "sensor": s}
+                for f, t, h, s in LecturaTermica.objects.filter(camion_id=camion_id, fecha_hora__gte=desde)
+                .order_by("fecha_hora").values_list("fecha_hora", "temperatura", "humedad", "sensor__codigo")[:2000]
             ]
 
         return Response({

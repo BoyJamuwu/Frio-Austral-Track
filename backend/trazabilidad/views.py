@@ -95,6 +95,15 @@ class FiltroOperacion(django_filters.FilterSet):
     lote = django_filters.NumberFilter(field_name="lotes")
     producto = django_filters.NumberFilter(field_name="lotes__producto")
     con_certificado = django_filters.BooleanFilter(field_name="certificado", lookup_expr="isnull", exclude=True)
+    entregada = django_filters.BooleanFilter(field_name="fecha_entrega", lookup_expr="isnull", exclude=True)
+    evaluada = django_filters.BooleanFilter(method="filtrar_evaluada")
+
+    def filtrar_evaluada(self, qs, nombre, valor):
+        """evaluada=true: finalizadas con resultado (conforme o no conforme), como en el panel."""
+        if valor is None:
+            return qs
+        evaluadas = Q(estado=OperacionTransporte.Estado.FINALIZADA) & ~Q(estado_cumplimiento=OperacionTransporte.Cumplimiento.PENDIENTE)
+        return qs.filter(evaluadas) if valor else qs.exclude(evaluadas)
 
     class Meta:
         model = OperacionTransporte
@@ -166,6 +175,7 @@ class OperacionViewSet(ViewSetConRoles, viewsets.ModelViewSet):
         datos = LecturaOperacionSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         lectura = servicios.registrar_lectura(op.pk, temperatura=datos.validated_data["temperatura"],
+                                              humedad=datos.validated_data.get("humedad"),
                                               fecha_hora=datos.validated_data["fecha_hora"], usuario=request.user)
         op.refresh_from_db()
         return Response({

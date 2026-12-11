@@ -14,10 +14,11 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from core.excepciones import ConflictoNegocio
-from core.termico import clasificar, en_rango_normal, rachas_sobre
+from core.termico import clasificar, en_rango_normal, humedad_simulada, rachas_sobre
 from core.utilidades import generar_codigo
 
 from .models import AlertaTermica, LecturaTermica, SeguimientoIncidencia, Sensor
+from .ubicacion import posicion_estimada
 
 CFG = settings.CADENA_FRIO
 FRECUENCIA = timedelta(minutes=CFG["FRECUENCIA_MINUTOS"])
@@ -32,8 +33,13 @@ def _validar_sensor(sensor):
 
 
 @transaction.atomic
-def registrar_lectura(*, sensor_id, temperatura, fecha_hora, usuario, simulada=True, humedad=None):
-    """Registra una lectura validando RN-B02 y RN-B03 y la procesa (RN-B05..RN-B07)."""
+def registrar_lectura(*, sensor_id, temperatura, fecha_hora, usuario, simulada=True, humedad=None,
+                      latitud=None, longitud=None):
+    """Registra una lectura validando RN-B02 y RN-B03 y la procesa (RN-B05..RN-B07).
+
+    La ubicación llega desde el GPS del teléfono del conductor. Si una lectura simulada no la
+    trae, se estima sobre la ruta del viaje que el camión realizaba a esa hora.
+    """
     sensor = Sensor.objects.select_for_update().select_related("camion").get(pk=sensor_id)
     _validar_sensor(sensor)
 
@@ -46,9 +52,13 @@ def registrar_lectura(*, sensor_id, temperatura, fecha_hora, usuario, simulada=T
             f"{sensor.codigo} debe ser igual o posterior a {timezone.localtime(ultima.fecha_hora + FRECUENCIA):%d-%m-%Y %H:%M}."
         ]})
 
+    if (latitud is None or longitud is None) and simulada:
+        latitud, longitud = posicion_estimada(sensor.camion, fecha_hora) or (None, None)
     lectura = LecturaTermica.objects.create(
         sensor=sensor, camion=sensor.camion, temperatura=Decimal(str(temperatura)).quantize(Decimal("0.01")),
         humedad=None if humedad is None else Decimal(str(humedad)).quantize(Decimal("0.01")),
+        latitud=None if latitud is None else Decimal(str(latitud)).quantize(Decimal("0.000001")),
+        longitud=None if longitud is None else Decimal(str(longitud)).quantize(Decimal("0.000001")),
         fecha_hora=fecha_hora, condicion=clasificar(temperatura), simulada=simulada, registrada_por=usuario,
     )
     resultado = procesar_lectura(lectura)
@@ -184,7 +194,8 @@ def simular_lecturas(*, sensor, escenario, cantidad, usuario, inicio=None):
     for i in range(cantidad):
         temp = round(_temperatura_escenario(escenario, i, cantidad), 2)
         lectura, res = registrar_lectura(
-            sensor_id=sensor.pk, temperatura=temp, fecha_hora=inicio + FRECUENCIA * i, usuario=usuario, simulada=True
+            sensor_id=sensor.pk, temperatura=temp, humedad=humedad_simulada(temp), fecha_hora=inicio + FRECUENCIA * i,
+            usuario=usuario, simulada=True,
         )
         generadas.append(lectura)
         if res["alerta_generada"]:

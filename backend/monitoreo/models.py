@@ -44,6 +44,12 @@ class LecturaTermica(models.Model):
     humedad = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
                                   validators=[MinValueValidator(0), MaxValueValidator(100)])
     fecha_hora = models.DateTimeField()
+    # Ubicación del camión al momento de la lectura (GPS del teléfono del conductor o
+    # posición estimada sobre la ruta en las lecturas simuladas).
+    latitud = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
+                                  validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitud = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True,
+                                   validators=[MinValueValidator(-180), MaxValueValidator(180)])
     condicion = models.CharField(max_length=12, choices=Condicion.CHOICES, db_index=True)
     simulada = models.BooleanField(default=True)  # False = recibida desde el sensor ESP32 por Bluetooth
     registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

@@ -13,6 +13,7 @@ import { Cargando, Confirmar, Encabezado, Modal, Paginacion, Vacio, useAvisos, u
 export default function PaginaCrud({
   titulo, descripcion, endpoint, columnas, campos, filtros = [], puedeEscribir = false, puedeEliminar = puedeEscribir,
   nombreRegistro = "registro", femenino = false, filtrosIniciales = {}, accionesExtra, puedeEditarFila = () => true, textoEliminar,
+  alClicFila,
 }) {
   const listado = useListado(endpoint, filtrosIniciales);
   const [editando, setEditando] = useState(null); // null | {} (nuevo) | fila
@@ -68,10 +69,11 @@ export default function PaginaCrud({
               </thead>
               <tbody>
                 {listado.filas.map((fila) => (
-                  <tr key={fila.id}>
+                  <tr key={fila.id} className={alClicFila ? "fila-enlace" : undefined} onClick={alClicFila ? () => alClicFila(fila) : undefined}
+                    title={alClicFila ? "Ver detalle" : undefined}>
                     {columnas.map((c) => <td key={c.titulo}>{c.render ? c.render(fila) : fila[c.campo] ?? "—"}</td>)}
                     {(puedeEscribir || accionesExtra) && (
-                      <td className="col-acciones">
+                      <td className="col-acciones" onClick={(e) => e.stopPropagation()}>
                         {accionesExtra && accionesExtra(fila, listado.recargar)}
                         {puedeEscribir && campos && puedeEditarFila(fila) && (
                           <button className="btn btn-chico" onClick={() => setEditando(fila)}>Editar</button>

@@ -13,7 +13,7 @@ import { R } from "../../menu";
 import { aInputFechaHora, desdeInputFechaHora, fecha, fechaHora, grados, kg } from "../../utils/formato";
 import { useListado, useOpciones, useRecurso } from "../../utils/hooks";
 import { Dato } from "../logistica/Logistica";
-import { GraficoTemperaturas } from "../monitoreo/Monitoreo";
+import { GraficoTempHumedad } from "../monitoreo/Monitoreo";
 
 const CLIENTES = { endpoint: "/clientes/", etiqueta: "razon_social" };
 
@@ -309,8 +309,8 @@ export function DetalleOperacion() {
         </div>
       </div>
       <div className="tarjeta">
-        <h3>Lecturas térmicas del viaje</h3>
-        {!lecturas ? <Cargando /> : lecturas.length === 0 ? <Vacio texto="Sin lecturas registradas." /> : <GraficoTemperaturas datos={lecturas} />}
+        <h3>Temperatura y humedad del pedido</h3>
+        {!lecturas ? <Cargando /> : lecturas.length === 0 ? <Vacio texto="Sin lecturas registradas." /> : <GraficoTempHumedad datos={lecturas} />}
       </div>
 
       <Confirmar
@@ -412,15 +412,17 @@ const COLORES_CUMPLIMIENTO = ["#2e9e6b", "#c0392b", "#d99a06"];
 
 export function DashboardTrazabilidad() {
   const { tieneRol } = useAuth();
+  const navegar = useNavigate();
   const [cliente, setCliente] = useState("");
   const { datos: d } = useRecurso("/trazabilidad/dashboard/", { cliente });
   const clientes = useOpciones(tieneRol(R.CLIENTE) ? null : "/clientes/", "razon_social");
   if (!d) return <Cargando />;
   const torta = [
-    { nombre: "Conformes", valor: d.cumplimiento.conformes },
-    { nombre: "No conformes", valor: d.cumplimiento.no_conformes },
-    { nombre: "Pendientes", valor: d.cumplimiento.pendientes },
+    { nombre: "Conformes", valor: d.cumplimiento.conformes, filtro: "CONFORME" },
+    { nombre: "No conformes", valor: d.cumplimiento.no_conformes, filtro: "NO_CONFORME" },
+    { nombre: "Pendientes", valor: d.cumplimiento.pendientes, filtro: "PENDIENTE" },
   ];
+  const conCliente = (ruta) => (cliente ? `${ruta}${ruta.includes("?") ? "&" : "?"}cliente=${cliente}` : ruta);
   return (
     <div>
       <Encabezado titulo="Panel de trazabilidad y certificación" descripcion={`Indicadores calculados por la API desde la base de datos · ${fechaHora(d.generado_en)}`}>
@@ -432,18 +434,19 @@ export function DashboardTrazabilidad() {
         )}
       </Encabezado>
       <div className="kpis">
-        <Tarjeta titulo="Entregas realizadas" valor={d.entregas_realizadas} detalle={kg(d.kg_entregados)} />
-        <Tarjeta titulo="Operaciones evaluadas" valor={d.operaciones_evaluadas} detalle={`de ${d.operaciones.total} operaciones`} />
-        <Tarjeta titulo="Cumplimiento cadena de frío" valor={d.cumplimiento.porcentaje_conformidad === null ? "—" : `${d.cumplimiento.porcentaje_conformidad}%`} tono="verde" />
-        <Tarjeta titulo="Certificados emitidos" valor={d.certificados_emitidos} detalle={`${d.pendientes_de_certificar} listos para certificar`} />
-        <Tarjeta titulo="Con desviaciones / incumplimiento" valor={d.cumplimiento.no_conformes} detalle={`${d.con_anomalia_critica} anomalía crítica · ${d.con_riesgo_perdida} riesgo de pérdida`} tono={d.cumplimiento.no_conformes ? "rojo" : undefined} />
+        <Tarjeta titulo="Entregas realizadas" valor={d.entregas_realizadas} detalle={kg(d.kg_entregados)} a={conCliente("/trazabilidad/operaciones?entregada=true")} />
+        <Tarjeta titulo="Operaciones evaluadas" valor={d.operaciones_evaluadas} detalle={`de ${d.operaciones.total} operaciones`} a={conCliente("/trazabilidad/operaciones?evaluada=true")} />
+        <Tarjeta titulo="Cumplimiento cadena de frío" valor={d.cumplimiento.porcentaje_conformidad === null ? "—" : `${d.cumplimiento.porcentaje_conformidad}%`} tono="verde" a={conCliente("/trazabilidad/operaciones?estado_cumplimiento=CONFORME")} />
+        <Tarjeta titulo="Certificados emitidos" valor={d.certificados_emitidos} detalle={`${d.pendientes_de_certificar} listos para certificar`} a={conCliente("/trazabilidad/certificados")} />
+        <Tarjeta titulo="Con desviaciones / incumplimiento" valor={d.cumplimiento.no_conformes} detalle={`${d.con_anomalia_critica} anomalía crítica · ${d.con_riesgo_perdida} riesgo de pérdida`} tono={d.cumplimiento.no_conformes ? "rojo" : undefined} a={conCliente("/trazabilidad/operaciones?estado_cumplimiento=NO_CONFORME")} />
       </div>
       <div className="grilla-2">
         <div className="tarjeta">
           <h3>Estado de cumplimiento</h3>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie data={torta} dataKey="valor" nameKey="nombre" innerRadius={60} outerRadius={95} label>
+              <Pie data={torta} dataKey="valor" nameKey="nombre" innerRadius={60} outerRadius={95} label style={{ cursor: "pointer" }}
+                onClick={(x) => navegar(conCliente(`/trazabilidad/operaciones?estado_cumplimiento=${x.payload?.filtro || x.filtro}`))}>
                 {torta.map((_, i) => <Cell key={i} fill={COLORES_CUMPLIMIENTO[i]} />)}
               </Pie>
               <Tooltip />
@@ -454,7 +457,8 @@ export function DashboardTrazabilidad() {
         <div className="tarjeta">
           <h3>Operaciones por cliente</h3>
           <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={d.por_cliente}>
+            <BarChart data={d.por_cliente} style={{ cursor: "pointer" }}
+              onClick={(e) => e?.activePayload?.[0] && navegar(`/trazabilidad/operaciones?cliente=${e.activePayload[0].payload.cliente}`)}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="cliente__razon_social" tick={{ fontSize: 11 }} interval={0} />
               <YAxis allowDecimals={false} />

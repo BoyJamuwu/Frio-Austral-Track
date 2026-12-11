@@ -7,6 +7,8 @@
  * - Al volver internet, las sincroniza automáticamente (ver componentes/Layout.jsx).
  * - Si se intenta cerrar o recargar la página sin internet con el sensor conectado,
  *   el navegador muestra una advertencia.
+ * - Cada lectura lleva la ubicación del camión, tomada del GPS del teléfono (si el
+ *   conductor da permiso); así operaciones ve en el mapa dónde va el camión.
  */
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
@@ -36,6 +38,26 @@ export default function SensorCamion() {
   const [prueba, setPrueba] = useState({ temperatura: "-20", humedad: "60", fecha_hora: aInputFechaHora() });
   const sensorRef = useRef(sensor);
   sensorRef.current = sensor;
+  const [gps, setGps] = useState({ estado: "geolocation" in navigator ? "BUSCANDO" : "NO_DISPONIBLE" });
+  const gpsRef = useRef(null);
+
+  // Ubicación del teléfono (GPS). Se adjunta a cada lectura que se envía o queda pendiente.
+  useEffect(() => {
+    if (!("geolocation" in navigator)) return undefined;
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        gpsRef.current = { latitud: Number(p.coords.latitude.toFixed(6)), longitud: Number(p.coords.longitude.toFixed(6)), en: Date.now(), precision: p.coords.accuracy };
+        setGps({ estado: "ACTIVO", ...gpsRef.current });
+      },
+      (e) => setGps({ estado: e.code === e.PERMISSION_DENIED ? "DENEGADO" : "SIN_SENAL" }),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+
+  /** Última posición conocida, si tiene menos de 5 minutos. */
+  const ubicacionActual = () => (gpsRef.current && Date.now() - gpsRef.current.en < 5 * 60e3
+    ? { latitud: gpsRef.current.latitud, longitud: gpsRef.current.longitud } : {});
 
   useEffect(() => {
     if (!sensor && sensores.length) setSensor(String(sensores[0].valor));
@@ -80,7 +102,7 @@ export default function SensorCamion() {
   useEffect(() => () => conexion?.desconectar(), [conexion]);
 
   async function procesar(lectura) {
-    const datos = { desde_sensor: true, ...lectura, sensor: Number(sensorRef.current) };
+    const datos = { desde_sensor: true, ...ubicacionActual(), ...lectura, sensor: Number(sensorRef.current) };
     if (!navigator.onLine) {
       agregarPendiente(datos, usuario.id);
       setUltima({ ...datos, envio: "PENDIENTE" });
@@ -181,6 +203,9 @@ export default function SensorCamion() {
           detalle={conexion?.nombre || "Bluetooth de baja energía"} tono={estadoBle === "CONECTADO" ? "verde" : "rojo"} />
         <Tarjeta titulo="Internet" valor={enLinea ? "Con conexión" : "Sin conexión"} detalle={enLinea ? "Las lecturas se envían al momento" : "Las lecturas quedan en el teléfono"} tono={enLinea ? "verde" : "rojo"} />
         <Tarjeta titulo="Pendientes de sincronizar" valor={pendientes.length} detalle="Guardadas en este teléfono" tono={pendientes.length ? "violeta" : "verde"} />
+        <Tarjeta titulo="Ubicación (GPS)" tono={gps.estado === "ACTIVO" ? "verde" : "rojo"}
+          valor={{ ACTIVO: "Activa", BUSCANDO: "Buscando…", DENEGADO: "Sin permiso", SIN_SENAL: "Sin señal", NO_DISPONIBLE: "No disponible" }[gps.estado]}
+          detalle={gps.estado === "ACTIVO" ? `±${Math.round(gps.precision)} m · se envía con cada lectura` : gps.estado === "DENEGADO" ? "Permita la ubicación en el navegador" : "Las lecturas se envían sin ubicación"} />
       </div>
 
       <div className="tarjeta">
@@ -190,6 +215,7 @@ export default function SensorCamion() {
             <div className="dato"><span>Temperatura</span><strong className="camion-temp">{grados(ultima.temperatura)}</strong></div>
             <div className="dato"><span>Humedad</span><strong>{ultima.humedad === null || ultima.humedad === undefined ? "—" : `${numero(ultima.humedad)} %`}</strong></div>
             <div className="dato"><span>Fecha y hora</span><strong>{fechaHora(ultima.fecha_hora)}</strong></div>
+            <div className="dato"><span>Ubicación</span><strong>{ultima.latitud !== undefined && ultima.latitud !== null ? `${ultima.latitud}, ${ultima.longitud}` : "sin GPS"}</strong></div>
             <div className="dato"><span>Envío</span><Insignia valor={ESTADOS_ENVIO[ultima.envio].valor} texto={ESTADOS_ENVIO[ultima.envio].texto} /></div>
             {ultima.condicion && <div className="dato"><span>Condición</span><Insignia valor={ultima.condicion} texto={ultima.condicion_nombre} /></div>}
             {ultima.mensaje && <div className="dato"><span>Detalle</span><strong>{ultima.mensaje}</strong></div>}

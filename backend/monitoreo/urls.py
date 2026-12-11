@@ -10,5 +10,6 @@ router.register("alertas", views.AlertaViewSet, basename="alerta")
 
 urlpatterns = [
     path("estado-camiones/", views.EstadoCamionesView.as_view(), name="estado-camiones"),
+    path("camiones/<int:pk>/", views.DetalleCamionView.as_view(), name="detalle-camion"),
     path("dashboard/", views.DashboardMonitoreoView.as_view(), name="dashboard-monitoreo"),
 ] + router.urls

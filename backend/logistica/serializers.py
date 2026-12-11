@@ -19,7 +19,7 @@ class RutaSerializer(MayusculasMixin, serializers.ModelSerializer):
         model = Ruta
         fields = [
             "id", "codigo", "sede", "sede_nombre", "origen", "destino", "distancia_km",
-            "duracion_estimada_min", "descripcion", "activa",
+            "duracion_estimada_min", "descripcion", "activa", "origen_lat", "origen_lng", "destino_lat", "destino_lng",
         ]
 
     def validate(self, attrs):
@@ -27,6 +27,18 @@ class RutaSerializer(MayusculasMixin, serializers.ModelSerializer):
         destino = attrs.get("destino", getattr(self.instance, "destino", ""))
         if origen.strip().lower() == destino.strip().lower():
             raise serializers.ValidationError({"destino": "El destino debe ser distinto del origen."})
+        for punto in ("origen", "destino"):
+            # Si cambia el nombre y no se envían coordenadas nuevas, se recalculan al guardar.
+            if self.instance and attrs.get(punto, getattr(self.instance, punto)) != getattr(self.instance, punto) \
+                    and f"{punto}_lat" not in attrs and f"{punto}_lng" not in attrs:
+                attrs[f"{punto}_lat"] = attrs[f"{punto}_lng"] = None
+            lat, lng = attrs.get(f"{punto}_lat"), attrs.get(f"{punto}_lng")
+            if (lat is None) != (lng is None) and (f"{punto}_lat" in attrs or f"{punto}_lng" in attrs):
+                raise serializers.ValidationError({f"{punto}_lat": "Indique latitud y longitud juntas (o deje ambas vacías)."})
+            if lat is not None and not -90 <= lat <= 90:
+                raise serializers.ValidationError({f"{punto}_lat": "La latitud debe estar entre -90 y 90."})
+            if lng is not None and not -180 <= lng <= 180:
+                raise serializers.ValidationError({f"{punto}_lng": "La longitud debe estar entre -180 y 180."})
         return attrs
 
 

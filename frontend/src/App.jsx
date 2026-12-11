@@ -8,6 +8,8 @@ import { Camiones, Clientes, Conductores, MiCuenta, Sedes, Usuarios } from "./pa
 import { Cargas, DashboardLogistica, Rutas, Viajes } from "./paginas/logistica/Logistica";
 import { Alertas, DashboardMonitoreo, EstadoFlota, Lecturas, Sensores } from "./paginas/monitoreo/Monitoreo";
 import SensorCamion from "./paginas/monitoreo/SensorCamion";
+import { DetalleCamion, DetalleSensor } from "./paginas/monitoreo/DetalleCamion";
+import PanelConductor from "./paginas/logistica/PanelConductor";
 import {
   Certificados, DashboardTrazabilidad, DetalleOperacion, Lotes, Operaciones, Productos, Verificar,
 } from "./paginas/trazabilidad/Trazabilidad";
@@ -38,6 +40,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Navigate to={INICIO[usuario.rol]} replace />} />
           <Route path="mi-cuenta" element={<MiCuenta />} />
+          <Route path="mi-panel" element={<Protegida roles={[CONDUCTOR]}><PanelConductor /></Protegida>} />
           {/* Anexo A */}
           <Route path="logistica" element={<Protegida roles={[ADMIN, OPERACIONES]}><DashboardLogistica /></Protegida>} />
           <Route path="logistica/viajes" element={<Protegida roles={[ADMIN, OPERACIONES, CONDUCTOR]}><Viajes /></Protegida>} />
@@ -49,6 +52,8 @@ export default function App() {
           <Route path="monitoreo/sensor" element={<Protegida roles={[OPERACIONES, CONDUCTOR]}><SensorCamion /></Protegida>} />
           <Route path="monitoreo/lecturas" element={<Protegida roles={[ADMIN, OPERACIONES, CONDUCTOR]}><Lecturas /></Protegida>} />
           <Route path="monitoreo/alertas" element={<Protegida roles={[ADMIN, OPERACIONES, CONDUCTOR]}><Alertas /></Protegida>} />
+          <Route path="monitoreo/camiones/:id" element={<Protegida roles={[ADMIN, OPERACIONES, CONDUCTOR]}><DetalleCamion /></Protegida>} />
+          <Route path="monitoreo/sensores/:id" element={<Protegida roles={[ADMIN, OPERACIONES]}><DetalleSensor /></Protegida>} />
           <Route path="monitoreo/sensores" element={<Protegida roles={[ADMIN, OPERACIONES]}><Sensores /></Protegida>} />
           {/* Anexo C */}
           <Route path="trazabilidad" element={<Protegida roles={[ADMIN, CALIDAD, CLIENTE]}><DashboardTrazabilidad /></Protegida>} />

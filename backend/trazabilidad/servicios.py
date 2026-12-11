@@ -13,7 +13,7 @@ from rest_framework.exceptions import ValidationError
 
 from core.excepciones import ConflictoNegocio
 from core.models import Camion
-from core.termico import clasificar, en_rango_normal, rachas_sobre
+from core.termico import clasificar, en_rango_normal, humedad_simulada, rachas_sobre
 from core.utilidades import generar_codigo
 
 from .models import Certificado, EvaluacionTermica, LecturaOperacion, OperacionTransporte
@@ -105,11 +105,12 @@ def validar_nueva_lectura(op, fecha_hora):
 
 
 @transaction.atomic
-def registrar_lectura(op_id, *, temperatura, fecha_hora, usuario):
+def registrar_lectura(op_id, *, temperatura, fecha_hora, usuario, humedad=None):
     op = OperacionTransporte.objects.select_for_update().get(pk=op_id)
     validar_nueva_lectura(op, fecha_hora)
     lectura = LecturaOperacion.objects.create(
         operacion=op, temperatura=Decimal(str(temperatura)).quantize(Decimal("0.01")), fecha_hora=fecha_hora,
+        humedad=None if humedad is None else Decimal(str(humedad)).quantize(Decimal("0.01")),
         condicion=clasificar(temperatura), registrada_por=usuario,
     )
     evaluar(op)
@@ -161,6 +162,7 @@ def simular_lecturas(op_id, escenario, usuario):
             continue
         lecturas.append(LecturaOperacion(
             operacion=op, temperatura=Decimal(str(round(temp, 2))), fecha_hora=fecha,
+            humedad=Decimal(str(humedad_simulada(temp))),
             condicion=clasificar(temp), registrada_por=usuario,
         ))
     LecturaOperacion.objects.bulk_create(lecturas)
@@ -264,6 +266,7 @@ def emitir_certificado(op_id, usuario):
         raise ConflictoNegocio(f"La evaluación térmica no es conforme ({Cumplimiento(resultado).label}): {motivo}")
 
     ahora = timezone.now()
+    humedades = [h for h in op.lecturas.values_list("humedad", flat=True) if h is not None]
     codigo = generar_codigo(Certificado, "CCF")
     contenido = {
         "certificado": {"codigo": codigo, "emitido_en": ahora, "emitido_por": usuario.get_full_name() or usuario.username},
@@ -279,10 +282,17 @@ def emitir_certificado(op_id, usuario):
              "cantidad": l.cantidad, "peso_kg": l.peso_kg, "vencimiento": l.fecha_vencimiento}
             for l in op.lotes.select_related("producto").order_by("codigo")
         ],
+        # Serie completa de temperatura y humedad del pedido: se grafica en el PDF.
+        "lecturas": [
+            {"fecha_hora": f, "temperatura": t, "humedad": h}
+            for f, t, h in op.lecturas.order_by("fecha_hora").values_list("fecha_hora", "temperatura", "humedad")
+        ],
         "evaluacion": {
             "resultado": "CONFORME", "motivo": motivo, "rango_normal": f"{CFG['RANGO_NORMAL_MIN']} °C a {CFG['RANGO_NORMAL_MAX']} °C",
             "total_lecturas": analisis["total_lecturas"], "temperatura_minima": analisis["temperatura_minima"],
             "temperatura_maxima": analisis["temperatura_maxima"], "frecuencia_minutos": CFG["FRECUENCIA_MINUTOS"],
+            "humedad_minima": min(humedades) if humedades else None,
+            "humedad_maxima": max(humedades) if humedades else None,
         },
     }
     contenido = json.loads(json.dumps(contenido, cls=DjangoJSONEncoder))

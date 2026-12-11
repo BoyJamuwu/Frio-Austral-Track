@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 
@@ -119,6 +119,9 @@ class LecturaOperacion(models.Model):
 
     operacion = models.ForeignKey(OperacionTransporte, on_delete=models.PROTECT, related_name="lecturas")
     temperatura = models.DecimalField(max_digits=5, decimal_places=2)
+    # Humedad relativa (%): antecedente complementario que se informa en el certificado.
+    humedad = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                  validators=[MinValueValidator(0), MaxValueValidator(100)])
     fecha_hora = models.DateTimeField()
     condicion = models.CharField(max_length=12, choices=Condicion.CHOICES)
     registrada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

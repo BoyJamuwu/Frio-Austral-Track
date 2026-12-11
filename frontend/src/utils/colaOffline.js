@@ -70,6 +70,8 @@ export function enviarLectura(l) {
     sensor: l.sensor,
     temperatura: l.temperatura,
     humedad: l.humedad,
+    latitud: l.latitud ?? null,
+    longitud: l.longitud ?? null,
     fecha_hora: l.fecha_hora,
     desde_sensor: l.desde_sensor ?? true,
   });

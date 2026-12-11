@@ -89,6 +89,9 @@ class TrazabilidadTests(BaseAPITest):
         self.assertTrue(pdf.content.startswith(b"%PDF"))
         pdf = self.client.get(f"/api/trazabilidad/certificados/{cid}/pdf/", HTTP_ACCEPT="application/pdf")
         self.assertEqual(pdf.status_code, 200)
+        # El certificado incluye la serie completa de lecturas del pedido (para el gráfico del PDF).
+        from trazabilidad.models import Certificado
+        self.assertEqual(len(Certificado.objects.get(pk=cid).contenido["lecturas"]), 13)
 
     def test_rn_c07_no_conforme_no_se_certifica(self):
         oid, url = self.operacion_finalizada([-20] * 5 + [-17] + [-20] * 5)

@@ -65,7 +65,7 @@ class LecturaOperacionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LecturaOperacion
-        fields = ["id", "operacion", "temperatura", "fecha_hora", "condicion", "condicion_nombre", "registrada_en"]
+        fields = ["id", "operacion", "temperatura", "humedad", "fecha_hora", "condicion", "condicion_nombre", "registrada_en"]
         read_only_fields = ["operacion", "condicion", "registrada_en"]
 
     def validate_temperatura(self, valor):
