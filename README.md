@@ -27,6 +27,9 @@ Versiones de las dependencias: `backend/requirements.txt` y `frontend/package.js
 
 ## 2. Instalación y ejecución (Windows, PowerShell)
 
+> **Ejecución rápida con doble clic (`ejecutar.bat`).** Para revisar el sistema sin instalar MySQL, haga doble clic en `ejecutar.bat`, en la raíz del proyecto. El archivo instala las dependencias (pip y npm), crea una base **SQLite** con los datos de prueba, levanta la API y el panel y abre el navegador. Sólo necesita **Python 3.10+** y **Node.js 20+**.
+> SQLite se activa únicamente dentro de esa ejecución (`DB_ENGINE=sqlite`). La base oficial del proyecto sigue siendo **MySQL 8**, con los pasos de esta sección: los modelos y las migraciones de Django son los mismos para los dos motores.
+
 > En Linux o macOS los comandos son iguales, salvo que el entorno virtual se activa con `source .venv/bin/activate` y se usa `cp` en lugar de `copy`.
 
 ### 2.1 Base de datos MySQL
