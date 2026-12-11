@@ -138,7 +138,7 @@ exit /b 0
 
 REM ---------------------------------------------------------------------------
 :crear_env
-> "%BACK%\.env" echo # Creado por ejecutar.bat (revision con SQLite). Ver .env.example.
+> "%BACK%\.env" echo # Creado por ejecutar_profe_daniel.bat (revision con SQLite). Ver .env.example.
 >>"%BACK%\.env" echo DJANGO_SECRET_KEY=%CLAVE%
 >>"%BACK%\.env" echo DJANGO_DEBUG=False
 >>"%BACK%\.env" echo DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost
